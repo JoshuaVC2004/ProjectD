@@ -1,0 +1,42 @@
+Joshua Nazaire - Project D: Writing and Deleting Files
+
+WHAT I DID
+- writeSector: same BIOS call as readSector but with AH=3 (interrupt 0x21, AX=6)
+- deleteFile: loads the Map and Directory, finds the file name, sets the first
+  byte of the directory entry to 0, sets the file's Map bytes to 0, and writes
+  the Map and Directory back (interrupt 0x21, AX=7)
+- writeFile: finds a free directory entry, copies the name (padded with 0s),
+  finds free sectors in the Map (starting at 3), marks them 0xFF, records them
+  in the entry, writes the data, zero-fills the rest of the entry, and writes
+  the Map and Directory back. It returns without saving anything if there is
+  no free directory entry or no free sector (interrupt 0x21, AX=8)
+- shell commands (shell.c, uses only syscall):
+    dir               lists every file that is not deleted, with its size in sectors
+    del filename      deletes a file ("File not found" if it does not exist)
+    copy file1 file2  copies file1 to a new file2 using only readFile and
+                      writeFile ("File not found" / "Destination file already exists")
+    create filename   prompts for lines until an empty line, then writes them
+                      to a file
+    type, exec        same as Project C
+- Small fixes: readFile now skips deleted/free directory entries, and
+  loadfile.c clears the whole 32-byte entry when it reuses a deleted slot.
+
+HOW TO VERIFY
+1. Run ./compileOS.sh to build diskc.img
+   (needs nasm, bcc, as86, ld86 and gcc)
+2. Open the simulator, choose diskc.img for Hard Drive C, enter
+   63 cylinders, 255 heads, 1000 sectors, click Boot Disk C
+3. At SHELL> try:
+   dir                    -> kernel, messag, tstpr1, tstpr2, shell with sizes
+   copy messag mess2      then   type mess2   -> prints the message
+   del messag             then   type messag  -> File not found, and dir
+                                                 no longer lists messag
+   copy shell shell2      then   exec shell2  -> new SHELL> prompt appears
+   create textfl          type some lines, then an empty line
+   type textfl            -> prints back what you typed
+4. Step 4 test: in kernel.c main(), uncomment the line
+       interrupt(0x21, 8, "this is a test message", "testmg", 3);
+   rebuild, then dir shows testmg (3 sectors) and type testmg prints the
+   message. Comment the line out again afterward.
+5. Open diskc.img in hexedit before and after del/copy/create: the Map
+   (sector 1) and Directory (sector 2) change as described above.
